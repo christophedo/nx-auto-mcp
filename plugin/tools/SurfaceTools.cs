@@ -355,7 +355,7 @@ namespace NxMcpPlugin.Tools.Surface
                         builder.Type = NXOpen.Features.ExtensionBuilder.Types.Edge;
                         builder.ExtendType = NXOpen.Features.ExtensionBuilder.Extension.Tangential;
                         builder.DistanceType = NXOpen.Features.ExtensionBuilder.Distance.ByLength;
-                        builder.Length.RightHandSide = length.ToString();
+                        builder.Length.RightHandSide = ToolHelpers.Expr(length);
                         // Point on face = bbox center
                         double[] bb = new double[6];
                         try

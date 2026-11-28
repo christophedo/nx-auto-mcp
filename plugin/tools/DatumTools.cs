@@ -111,35 +111,54 @@ namespace NxMcpPlugin.Tools.Datum
 
                     plane = workPart.Datums.CreateFixedDatumPlane(origin, orientation);
                 }
-                else if (method == "offset")
+                else if (method == "offset" || method == "through_face")
                 {
                     if (string.IsNullOrEmpty(reference))
-                        return ToolResult.Fail("reference is required for offset method.").ToJson();
+                        return ToolResult.Fail(string.Format("reference is required for {0} method.", method)).ToJson();
 
-                    dynamic face = ResolveObjectByName(workPart, reference, "Faces", "Datums");
-                    if (face == null)
-                        return ToolResult.Fail(string.Format("Could not resolve face/object: {0}", reference)).ToJson();
+                    NXOpen.Part part = (NXOpen.Part)workPart;
+                    double d = (method == "offset") ? offsetDistance : 0.0;
 
-                    // NX2412: DatumCollection.CreateDatumPlane was removed — use builder pattern
-                    dynamic planeBuilder = workPart.Features.CreateDatumPlaneBuilder(null);
-                    planeBuilder.SetFaceAndOffset(face, offsetDistance);
-                    plane = planeBuilder.Commit();
-                    planeBuilder.Destroy();
-                }
-                else if (method == "through_face")
-                {
-                    if (string.IsNullOrEmpty(reference))
-                        return ToolResult.Fail("reference is required for through_face method.").ToJson();
+                    string upperRef = reference.Trim().ToUpperInvariant();
+                    if (upperRef == "XY" || upperRef == "XZ" || upperRef == "YZ")
+                    {
+                        // Principal plane of the absolute CSYS: fixed datum plane shifted by d
+                        // along the positive principal axis (XY -> +Z, XZ -> +Y, YZ -> +X).
+                        // Deterministic sign, independent of the CSYS datum planes' normal orientation.
+                        plane = part.Datums.CreateFixedDatumPlane(
+                            PrincipalOrigin(upperRef, d), PrincipalMatrix(upperRef));
+                    }
+                    else
+                    {
+                        NXOpen.NXObject refObj = ResolvePlaneReference(part, reference);
+                        if (refObj == null)
+                            return ToolResult.Fail(string.Format(
+                                "Could not resolve reference '{0}'. Use XY/XZ/YZ, a planar face tag " +
+                                "(see nx_inspect_topology), a face name, or a datum plane name.", reference)).ToJson();
 
-                    dynamic face = ResolveObjectByName(workPart, reference, "Faces", "Datums");
-                    if (face == null)
-                        return ToolResult.Fail(string.Format("Could not resolve face/object: {0}", reference)).ToJson();
-
-                    // NX2412: DatumCollection.CreateDatumPlane was removed — use builder pattern
-                    dynamic planeBuilder = workPart.Features.CreateDatumPlaneBuilder(null);
-                    planeBuilder.Face = face;
-                    plane = planeBuilder.Commit();
-                    planeBuilder.Destroy();
+                        // NX2412 (NXOpen.dll metadata 2026-11-28): Part.Faces and DatumPlaneBuilder.Face
+                        // do not exist, and SetFaceAndOffset takes (Face, double, string) and only faces.
+                        // Use the Plane sub-builder: SetMethod + SetGeometry + Expression + Evaluate.
+                        NXOpen.Features.DatumPlaneBuilder builder = part.Features.CreateDatumPlaneBuilder(null);
+                        try
+                        {
+                            NXOpen.Plane pl = builder.GetPlane();
+                            pl.SetMethod(method == "offset"
+                                ? NXOpen.PlaneTypes.MethodType.Distance
+                                : NXOpen.PlaneTypes.MethodType.Coincident);
+                            pl.SetGeometry(new NXOpen.NXObject[] { refObj });
+                            if (method == "offset")
+                                pl.Expression.RightHandSide = ToolHelpers.Expr(offsetDistance);
+                            pl.Evaluate();
+                            NXOpen.Features.DatumPlaneFeature feat =
+                                (NXOpen.Features.DatumPlaneFeature)builder.CommitFeature();
+                            plane = feat.DatumPlane;
+                        }
+                        finally
+                        {
+                            builder.Destroy();
+                        }
+                    }
                 }
                 else if (method == "three_points")
                 {
@@ -161,6 +180,12 @@ namespace NxMcpPlugin.Tools.Datum
                 var data = new JObject();
                 data["name"] = resultName;
                 data["method"] = method;
+                NXOpen.DatumPlane created = plane as NXOpen.DatumPlane;
+                if (created != null)
+                {
+                    data["origin"] = new JArray(created.Origin.X, created.Origin.Y, created.Origin.Z);
+                    data["normal"] = new JArray(created.Normal.X, created.Normal.Y, created.Normal.Z);
+                }
                 return new ToolResult { Success = true, Message = string.Format("Created datum plane: {0}", resultName), Data = data }.ToJson();
             }
             catch (Exception ex)
@@ -169,41 +194,54 @@ namespace NxMcpPlugin.Tools.Datum
             }
         }
 
-        private static dynamic ResolveObjectByName(dynamic workPart, string name, string collectionName1, string collectionName2 = null)
+        /// <summary>
+        /// Resolve a plane reference: face tag (number), datum plane name, or face name.
+        /// (Part has no Faces collection in NX2412 -- faces are reached through bodies.)
+        /// </summary>
+        private static NXOpen.NXObject ResolvePlaneReference(NXOpen.Part part, string reference)
         {
-            dynamic coll1 = GetCollection(workPart, collectionName1);
-            if (coll1 != null)
+            int tag;
+            if (int.TryParse(reference.Trim(), out tag) && tag > 0)
             {
-                foreach (dynamic obj in coll1)
-                {
-                    if ((string)obj.Name == name) return obj;
-                }
+                object face = ToolHelpers.FindFaceByTag(part, tag);
+                if (face != null) return (NXOpen.NXObject)face;
             }
-            if (collectionName2 != null)
+            foreach (NXOpen.DisplayableObject obj in part.Datums)
             {
-                dynamic coll2 = GetCollection(workPart, collectionName2);
-                if (coll2 != null)
-                {
-                    foreach (dynamic obj in coll2)
-                    {
-                        if ((string)obj.Name == name) return obj;
-                    }
-                }
+                NXOpen.DatumPlane dp = obj as NXOpen.DatumPlane;
+                if (dp != null && dp.Name == reference) return dp;
             }
-            return null;
+            object named = NxMcpPlugin.Tools.Modeling.ModelingHelpers.FindFaceByName(part, reference);
+            return named != null ? (NXOpen.NXObject)named : null;
         }
 
-        private static dynamic GetCollection(dynamic workPart, string name)
+        private static NXOpen.Point3d PrincipalOrigin(string key, double d)
         {
-            switch (name)
+            switch (key)
             {
-                case "Faces": return workPart.Faces;
-                case "Datums": return workPart.Datums;
-                case "Edges": return workPart.Edges;
-                case "Curves": return workPart.Curves;
-                case "Points": return workPart.Points;
-                default: return null;
+                case "XY": return new NXOpen.Point3d(0, 0, d);
+                case "XZ": return new NXOpen.Point3d(0, d, 0);
+                default:   return new NXOpen.Point3d(d, 0, 0);   // YZ
             }
+        }
+
+        /// <summary>Orientation with the normal (Z row) along the positive principal axis.</summary>
+        private static NXOpen.Matrix3x3 PrincipalMatrix(string key)
+        {
+            NXOpen.Matrix3x3 m = new NXOpen.Matrix3x3();
+            switch (key)
+            {
+                case "XY":  // normal +Z
+                    m.Xx = 1; m.Xy = 0; m.Xz = 0; m.Yx = 0; m.Yy = 1; m.Yz = 0; m.Zx = 0; m.Zy = 0; m.Zz = 1;
+                    break;
+                case "XZ":  // normal +Y
+                    m.Xx = 1; m.Xy = 0; m.Xz = 0; m.Yx = 0; m.Yy = 0; m.Yz = -1; m.Zx = 0; m.Zy = 1; m.Zz = 0;
+                    break;
+                default:    // YZ, normal +X
+                    m.Xx = 0; m.Xy = 1; m.Xz = 0; m.Yx = 0; m.Yy = 0; m.Yz = 1; m.Zx = 1; m.Zy = 0; m.Zz = 0;
+                    break;
+            }
+            return m;
         }
     }
 

@@ -30,10 +30,24 @@ namespace NxMcpPlugin.Tools
             if (token == null || token.Type == JTokenType.Null) return defaultValue;
             if (token.Type == JTokenType.Float || token.Type == JTokenType.Integer)
                 return token.Value<double>();
+            // Parse with the invariant culture: JSON numbers sent as strings use '.'
+            // as the decimal separator, whatever the NX process culture is (e.g. fr-FR).
             double parsed;
-            if (double.TryParse(token.Value<string>(), out parsed))
+            if (double.TryParse(token.Value<string>(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out parsed))
                 return parsed;
             return defaultValue;
+        }
+
+        /// <summary>
+        /// Format a number for an NX expression (Expression.RightHandSide).
+        /// The NX expression parser only accepts '.' as the decimal separator, so
+        /// never use the current culture here: on fr-FR, 10.0.ToString("F3") gives
+        /// "10,000" and NX rejects it with "The specified string contains a syntax error".
+        /// </summary>
+        public static string Expr(double value)
+        {
+            return value.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         /// <summary>从 JObject 获取 int 参数</summary>

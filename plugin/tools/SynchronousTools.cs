@@ -44,47 +44,58 @@ namespace NxMcpPlugin.Tools.Synchronous
                 double dist = p.Value<double?>("distance") ?? 10.0;
                 string d = (p.Value<string>("direction") ?? "z").Trim().ToLowerInvariant();
 
-                // Source: 实测 → MoveFaceBuilder (NOT AdmMoveFaceBuilder) has Distance + SetDirection
-                dynamic b = ((dynamic)wp.Features).CreateMoveFaceBuilder(null);
-                // Set move type: 0=Distance along direction
-                try { b.SetType(0); } catch { }
-
-                int added = 0;
-                foreach (JToken ft in fts)
+                Vector3d vec;
+                switch (d)
                 {
-                    try
-                    {
-                        var f = SyncHelper.FindFaceByTag(wp, ft.Value<int>());
-                        if (f != null && ToolHelpers.AddFaceToCollector(wp, b, "MoveFaceCollector", f)) added++;
-                    }
-                    catch { }
+                    case "x": vec = new Vector3d(1, 0, 0); break;
+                    case "-x": vec = new Vector3d(-1, 0, 0); break;
+                    case "y": vec = new Vector3d(0, 1, 0); break;
+                    case "-y": vec = new Vector3d(0, -1, 0); break;
+                    case "z": vec = new Vector3d(0, 0, 1); break;
+                    case "-z": vec = new Vector3d(0, 0, -1); break;
+                    default:
+                        return ToolResult.Fail("Invalid direction '" + d + "'. Use x, y, z, -x, -y or -z.").ToJson();
                 }
 
-                if (added == 0) return ToolResult.Fail("No valid faces found. Face tags may have changed after restart.").ToJson();
-
-                // Set distance — Distance is Expression, use .Value (runtime probe verified)
-                ToolHelpers.SetExpressionValue(b, "Distance", dist);
-
-                // Set direction
-                double dx = 0, dy = 0, dz = 1;
-                if (d == "x") dx = 1; else if (d == "-x") dx = -1;
-                else if (d == "y") dy = 1; else if (d == "-y") dy = -1;
-                else if (d == "z") dz = 1; else if (d == "-z") dz = -1;
+                // NX2412 (reflection probe 2026-11-28): MoveFaceBuilder has NO SetType()/SetDirection()
+                // methods -- Type and Direction are PROPERTIES. The old dynamic calls threw, the
+                // exceptions were swallowed, Direction stayed null, and NX committed a MOVE_FACE
+                // feature that moved nothing. Use strong typing so such mistakes fail at compile time.
+                NXOpen.Part part = (NXOpen.Part)wp;
+                NXOpen.Features.MoveFaceBuilder b = part.Features.CreateMoveFaceBuilder(null);
                 try
                 {
-                    var dir = wp.Directions.CreateDirection(
-                        new Point3d(0, 0, 0), new Vector3d(dx, dy, dz),
-                        SmartObject.UpdateOption.WithinModeling);
-                    b.SetDirection(dir);
-                }
-                catch { }
+                    b.Type = NXOpen.Features.MoveFaceBuilder.Types.TranslateDirectionAndDistance;
 
-                b.Commit(); b.Destroy();
-                var data = new JObject();
-                data.Add("distance", dist);
-                data.Add("direction", d);
-                data.Add("faces_moved", added);
-                return ToolResult.Ok(string.Format("Moved {0} faces {1}mm along {2}.", added, dist, d.ToUpper()), data).ToJson();
+                    int added = 0;
+                    foreach (JToken ft in fts)
+                    {
+                        try
+                        {
+                            var f = SyncHelper.FindFaceByTag(wp, ft.Value<int>());
+                            if (f != null && ToolHelpers.AddFaceToCollector(wp, b, "MoveFaceCollector", f)) added++;
+                        }
+                        catch { }
+                    }
+
+                    if (added == 0) return ToolResult.Fail("No valid faces found. Face tags may have changed after restart.").ToJson();
+
+                    b.Distance.RightHandSide = ToolHelpers.Expr(dist);
+                    b.Direction = part.Directions.CreateDirection(
+                        new Point3d(0, 0, 0), vec, SmartObject.UpdateOption.WithinModeling);
+
+                    NXObject feature = b.Commit();
+                    var data = new JObject();
+                    data.Add("distance", dist);
+                    data.Add("direction", d);
+                    data.Add("faces_moved", added);
+                    if (feature != null) data.Add("feature", feature.JournalIdentifier);
+                    return ToolResult.Ok(string.Format("Moved {0} faces {1}mm along {2}.", added, dist, d.ToUpper()), data).ToJson();
+                }
+                finally
+                {
+                    b.Destroy();
+                }
             }
             catch (Exception ex) { return ToolResult.Fail("nx_move_face: " + ex.Message).ToJson(); }
         }
