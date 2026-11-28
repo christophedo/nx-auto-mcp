@@ -1274,7 +1274,7 @@ namespace NxMcpPlugin.Tools.Sketch
                                         ln0.StartPoint.Y + dx / len * 10.0, 0);
                             }
                             builder.PointOnOffsetPlane = workPart.Points.CreatePoint(planePt);
-                            builder.OffsetDistance.RightHandSide = signed.ToString("F3");
+                            builder.OffsetDistance.RightHandSide = ToolHelpers.Expr(signed);
                             builder.Commit();
                             builder.Destroy();
 

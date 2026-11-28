@@ -607,8 +607,8 @@ namespace NxMcpPlugin.Tools.Modeling
                         if (reversedCheck != null) return reversedCheck;
 
                         // NX2412: Use Limits instead of SetDistance
-                        builder.Limits.StartExtend.Value.RightHandSide = startDistance.ToString();
-                        builder.Limits.EndExtend.Value.RightHandSide = distance.ToString();
+                        builder.Limits.StartExtend.Value.RightHandSide = ToolHelpers.Expr(startDistance);
+                        builder.Limits.EndExtend.Value.RightHandSide = ToolHelpers.Expr(distance);
 
                         double preBoolVolume = -1.0; // M0: 布尔前目标体体积（结果验证用）
                         if (boolType != null)
@@ -954,7 +954,7 @@ namespace NxMcpPlugin.Tools.Modeling
                         // NX2412: Use Limits instead of SetAngle
                         // ⚠️ 裸数值, 不带 "deg" 后缀 — "360 deg" 在 NX2412 表达式解析报 "字符串包含语法错误"
                         builder.Limits.StartExtend.Value.RightHandSide = "0";
-                        builder.Limits.EndExtend.Value.RightHandSide = angle.ToString();
+                        builder.Limits.EndExtend.Value.RightHandSide = ToolHelpers.Expr(angle);
 
                         if (boolType != null)
                         {
@@ -1272,7 +1272,7 @@ namespace NxMcpPlugin.Tools.Modeling
                         scCollector.ReplaceRules(new NXOpen.SelectionIntentRule[] { (NXOpen.SelectionIntentRule)rule }, false);
 
                         // Add chainset: collector + radius as string
-                        builder.AddChainset(scCollector, radius.ToString("F3"));
+                        builder.AddChainset(scCollector, ToolHelpers.Expr(radius));
 
                         dynamic feature = builder.Commit();
                         string featureName = feature != null ? feature.Name : "Blend";
@@ -1386,8 +1386,8 @@ namespace NxMcpPlugin.Tools.Modeling
                             // Asymmetric mode: TwoOffsets
                             double offset2 = offset2Token.Value<double>();
                             builder.Option = NXOpen.Features.ChamferBuilder.ChamferOption.TwoOffsets;
-                            builder.FirstOffset = offset.ToString("F3");
-                            builder.SecondOffset = offset2.ToString("F3");
+                            builder.FirstOffset = ToolHelpers.Expr(offset);
+                            builder.SecondOffset = ToolHelpers.Expr(offset2);
                             chamferMode = "asymmetric";
                         }
                         else if (angleToken != null && angleToken.Type != JTokenType.Null)
@@ -1395,15 +1395,15 @@ namespace NxMcpPlugin.Tools.Modeling
                             // Angle-offset mode: OffsetAndAngle
                             double angle = angleToken.Value<double>();
                             builder.Option = NXOpen.Features.ChamferBuilder.ChamferOption.OffsetAndAngle;
-                            builder.FirstOffset = offset.ToString("F3");
-                            builder.Angle = angle.ToString("F1");
+                            builder.FirstOffset = ToolHelpers.Expr(offset);
+                            builder.Angle = ToolHelpers.Expr(angle);
                             chamferMode = "angle_offset";
                         }
                         else
                         {
                             // Symmetric mode: SymmetricOffsets
                             builder.Option = NXOpen.Features.ChamferBuilder.ChamferOption.SymmetricOffsets;
-                            builder.FirstOffset = offset.ToString("F3");
+                            builder.FirstOffset = ToolHelpers.Expr(offset);
                             chamferMode = "symmetric";
                         }
 
@@ -1608,21 +1608,21 @@ namespace NxMcpPlugin.Tools.Modeling
 
                         if (lowerType == "counterbore")
                         {
-                            holeBuilder.GeneralCounterboreHoleDiameter.RightHandSide = diameter.ToString("F3");
+                            holeBuilder.GeneralCounterboreHoleDiameter.RightHandSide = ToolHelpers.Expr(diameter);
                             if (depth > 0)
-                                holeBuilder.GeneralCounterboreHoleDepth.RightHandSide = depth.ToString("F3");
+                                holeBuilder.GeneralCounterboreHoleDepth.RightHandSide = ToolHelpers.Expr(depth);
                         }
                         else if (lowerType == "countersink")
                         {
-                            holeBuilder.GeneralCountersinkHoleDiameter.RightHandSide = diameter.ToString("F3");
+                            holeBuilder.GeneralCountersinkHoleDiameter.RightHandSide = ToolHelpers.Expr(diameter);
                             if (depth > 0)
-                                holeBuilder.GeneralCountersinkHoleDepth.RightHandSide = depth.ToString("F3");
+                                holeBuilder.GeneralCountersinkHoleDepth.RightHandSide = ToolHelpers.Expr(depth);
                         }
                         else
                         {
-                            holeBuilder.GeneralSimpleHoleDiameter.RightHandSide = diameter.ToString("F3");
+                            holeBuilder.GeneralSimpleHoleDiameter.RightHandSide = ToolHelpers.Expr(diameter);
                             if (depth > 0)
-                                holeBuilder.GeneralSimpleHoleDepth.RightHandSide = depth.ToString("F3");
+                                holeBuilder.GeneralSimpleHoleDepth.RightHandSide = ToolHelpers.Expr(depth);
                         }
 
                         // 深度限制: 给了深度用 Value, 否则 ThroughBody
@@ -1801,8 +1801,8 @@ namespace NxMcpPlugin.Tools.Modeling
                                 // 不能用 SpacingType.Pitch + PitchAngle: Pitch 模式下 NCopies 是派生只读
                                 // 表达式, 设 RightHandSide 报"被约束的属性超出极限值"/份数错。
                                 angSpacing.SpaceType = NXOpen.GeometricUtilities.PatternSpacing.SpacingType.Span;
-                                angSpacing.NCopies.RightHandSide = count.ToString("F3");
-                                angSpacing.SpanAngle.RightHandSide = angleSpan.ToString("F3");
+                                angSpacing.NCopies.RightHandSide = ToolHelpers.Expr(count);
+                                angSpacing.SpanAngle.RightHandSide = ToolHelpers.Expr(angleSpan);
                                 // 径向阵列 (可选): RadialSpacing.NCopies/PitchDistance
                                 int radialCount = ToolHelpers.GetInt(parameters, "radial_count", 1);
                                 double radialSpacing = ToolHelpers.GetDouble(parameters, "radial_spacing", 10.0);
@@ -1810,8 +1810,8 @@ namespace NxMcpPlugin.Tools.Modeling
                                 {
                                     dynamic radial = circ.RadialSpacing;
                                     radial.SpaceType = NXOpen.GeometricUtilities.PatternSpacing.SpacingType.Pitch;
-                                    radial.NCopies.RightHandSide = radialCount.ToString("F3");
-                                    radial.PitchDistance.RightHandSide = radialSpacing.ToString("F3");
+                                    radial.NCopies.RightHandSide = ToolHelpers.Expr(radialCount);
+                                    radial.PitchDistance.RightHandSide = ToolHelpers.Expr(radialSpacing);
                                 }
                                 // 旋转轴: 官方 journal 序列 = Axes.CreateAxis(Point3d, Vector3d, UpdateOption)
                                 // (journal特征.cs line 300/660 官方录制; _fan_pattern.cs 实测同配方)。
@@ -1835,10 +1835,10 @@ namespace NxMcpPlugin.Tools.Modeling
                                 dynamic polySpacing = poly.PolygonSpacing;
                                 polySpacing.SpaceType =
                                     NXOpen.GeometricUtilities.PatternSpacing.SpacingType.PolygonCountPerSide;
-                                polySpacing.NCopies.RightHandSide = count.ToString("F3");
+                                polySpacing.NCopies.RightHandSide = ToolHelpers.Expr(count);
                                 poly.NumberOfSides.RightHandSide =
-                                    ToolHelpers.GetInt(parameters, "number_of_sides", 6).ToString("F3");
-                                polySpacing.SpanAngle.RightHandSide = angleSpan.ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetInt(parameters, "number_of_sides", 6));
+                                polySpacing.SpanAngle.RightHandSide = ToolHelpers.Expr(angleSpan);
                                 // 径向阵列 (可选)
                                 int pRadial = ToolHelpers.GetInt(parameters, "radial_count", 1);
                                 double pRadialSp = ToolHelpers.GetDouble(parameters, "radial_spacing", 10.0);
@@ -1846,8 +1846,8 @@ namespace NxMcpPlugin.Tools.Modeling
                                 {
                                     dynamic radial = poly.RadialSpacing;
                                     radial.SpaceType = NXOpen.GeometricUtilities.PatternSpacing.SpacingType.Pitch;
-                                    radial.NCopies.RightHandSide = pRadial.ToString("F3");
-                                    radial.PitchDistance.RightHandSide = pRadialSp.ToString("F3");
+                                    radial.NCopies.RightHandSide = ToolHelpers.Expr(pRadial);
+                                    radial.PitchDistance.RightHandSide = ToolHelpers.Expr(pRadialSp);
                                 }
                                 // 法向: HorizontalRef.HorizontalRefVector (journal 设 X 方向 0° 参考)
                                 dynamic pDirVec = ModelingHelpers.GetDirectionVector(session,
@@ -1862,33 +1862,33 @@ namespace NxMcpPlugin.Tools.Modeling
                                     NXOpen.GeometricUtilities.PatternDefinition.PatternEnum.Spiral;
                                 dynamic spir = patternService.SpiralDefinition;
                                 spir.NumberOfTurns.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "number_of_turns", 1.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "number_of_turns", 1.0));
                                 spir.TotalAngle.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "total_angle", 360.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "total_angle", 360.0));
                                 spir.RadialPitch.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "radial_pitch", 10.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "radial_pitch", 10.0));
                                 // PitchAlongSpiral: 沿螺旋的份数 + 节距
                                 dynamic along = spir.PitchAlongSpiral;
-                                along.NCopies.RightHandSide = count.ToString("F3");
+                                along.NCopies.RightHandSide = ToolHelpers.Expr(count);
                                 along.OnPathPitchDistance.Expression.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "pitch", 50.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "pitch", 50.0));
                                 break;
 
                             case "helix":
                                 patternService.PatternType =
                                     NXOpen.GeometricUtilities.PatternDefinition.PatternEnum.Helix;
                                 dynamic helix = patternService.HelixDefinition;
-                                helix.CountOfInstances.RightHandSide = count.ToString("F3");
+                                helix.CountOfInstances.RightHandSide = ToolHelpers.Expr(count);
                                 helix.NumberOfTurns.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "number_of_turns", 2.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "number_of_turns", 2.0));
                                 helix.AnglePitch.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "angle_pitch", 30.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "angle_pitch", 30.0));
                                 helix.DistancePitch.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "distance_pitch", 10.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "distance_pitch", 10.0));
                                 helix.HelixPitch.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "helix_pitch", 50.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "helix_pitch", 50.0));
                                 helix.HelixSpan.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "helix_span", 100.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "helix_span", 100.0));
                                 break;
 
                             case "along_path":
@@ -1897,11 +1897,11 @@ namespace NxMcpPlugin.Tools.Modeling
                                 dynamic ap = patternService.AlongPathDefinition;
                                 ap.XPathOption = NXOpen.GeometricUtilities.AlongPathPattern.PathOptions.Offset;
                                 dynamic xOn = ap.XOnPathSpacing;
-                                xOn.NCopies.RightHandSide = count.ToString("F3");
+                                xOn.NCopies.RightHandSide = ToolHelpers.Expr(count);
                                 xOn.OnPathPitchDistance.Expression.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "pitch", 50.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "pitch", 50.0));
                                 xOn.OnPathSpanDistance.Expression.RightHandSide =
-                                    ToolHelpers.GetDouble(parameters, "span", 100.0).ToString("F3");
+                                    ToolHelpers.Expr(ToolHelpers.GetDouble(parameters, "span", 100.0));
                                 // 路径: 需要把曲线加入 Section (Path = Section)。journal 用 section3。
                                 dynamic pathSec = workPart.Sections.CreateSection(0.0095, 0.01, 0.5);
                                 string pathName = ToolHelpers.GetString(parameters, "path", null);
@@ -1941,8 +1941,8 @@ namespace NxMcpPlugin.Tools.Modeling
                                 dynamic rect = patternService.RectangularDefinition;
                                 dynamic xSpacing = rect.XSpacing;
                                 xSpacing.SpaceType = NXOpen.GeometricUtilities.PatternSpacing.SpacingType.Pitch;
-                                xSpacing.PitchDistance.RightHandSide = spacing.ToString("F3");
-                                xSpacing.NCopies.RightHandSide = count.ToString("F3");
+                                xSpacing.PitchDistance.RightHandSide = ToolHelpers.Expr(spacing);
+                                xSpacing.NCopies.RightHandSide = ToolHelpers.Expr(count);
                                 // 方向: XDirection 是 Direction — 用 Part.Directions.CreateDirection(Point3d, Vector3d, UpdateOption)
                                 dynamic dirVec = ModelingHelpers.GetDirectionVector(session, direction);
                                 dynamic dir = workPart.Directions.CreateDirection(
@@ -1966,8 +1966,8 @@ namespace NxMcpPlugin.Tools.Modeling
                                     rect.YDirection = yDirObj;
                                     dynamic ySpacingObj = rect.YSpacing;
                                     ySpacingObj.SpaceType = NXOpen.GeometricUtilities.PatternSpacing.SpacingType.Pitch;
-                                    ySpacingObj.PitchDistance.RightHandSide = ySpacing.ToString("F3");
-                                    ySpacingObj.NCopies.RightHandSide = yCount.ToString("F3");
+                                    ySpacingObj.PitchDistance.RightHandSide = ToolHelpers.Expr(ySpacing);
+                                    ySpacingObj.NCopies.RightHandSide = ToolHelpers.Expr(yCount);
                                 }
                                 else
                                 {
@@ -1976,7 +1976,7 @@ namespace NxMcpPlugin.Tools.Modeling
                                 // 旋转角 (可选, HorizontalRef.RotationAngle)
                                 double rotAngle = ToolHelpers.GetDouble(parameters, "rotation_angle", 0.0);
                                 if (Math.Abs(rotAngle) > 0.0001)
-                                    rect.HorizontalRef.RotationAngle.RightHandSide = rotAngle.ToString("F3");
+                                    rect.HorizontalRef.RotationAngle.RightHandSide = ToolHelpers.Expr(rotAngle);
                                 break;
                         }
 
@@ -2670,7 +2670,7 @@ namespace NxMcpPlugin.Tools.Modeling
                     try
                     {
                         // NX2412: SetDefaultThickness(string) — 实测确认
-                        builder.SetDefaultThickness(thickness.ToString("F3"));
+                        builder.SetDefaultThickness(ToolHelpers.Expr(thickness));
                         // P2 (2026-09-02): 显式 body/target 替代盲选 foreach(Bodies) 取第一个。
                         // 探针+实测验证: ShellBuilder.Body must be set explicitly,
                         // otherwise shell acts on all bodies → "抽壳数据无效" (2026-08-13)
@@ -2827,7 +2827,7 @@ namespace NxMcpPlugin.Tools.Modeling
                             faceCollector.ReplaceRules(new NXOpen.SelectionIntentRule[] { (NXOpen.SelectionIntentRule)faceRule }, false);
                             dynamic set = builder.FaceSetAngleExpressionList.CreateSet();
                             set.Collector = faceCollector;
-                            set.ItemValue.RightHandSide = angle.ToString("F1");
+                            set.ItemValue.RightHandSide = ToolHelpers.Expr(angle);
                         }
                         else
                             return ToolHelpers.Fail("No valid faces found. Faces matched by name — face names may be empty (pass face tags via face_tags param if supported).");
@@ -2890,15 +2890,39 @@ namespace NxMcpPlugin.Tools.Modeling
                 string toolName = ToolHelpers.GetString(parameters, "cutting_tool", null);
                 string sideToKeep = ToolHelpers.GetString(parameters, "side_to_keep", "positive");
 
-                if (string.IsNullOrEmpty(bodyName))
-                    return ToolHelpers.Fail("Parameter 'body' is required.");
                 if (string.IsNullOrEmpty(toolName))
-                    return ToolHelpers.Fail("Parameter 'tool' is required.");
+                    return ToolHelpers.Fail("Parameter 'cutting_tool' is required.");
 
-                // Resolve target body
-                dynamic targetBody = ToolHelpers.FindBodyByName(workPart, bodyName);
+                // Resolve target body like the other tools: body tag, body name, feature journal_id,
+                // or (body empty) the single body of the part. Bodies are unnamed by default, so a
+                // name-only lookup made the tool unusable without renaming the body first.
+                string bodyError;
+                dynamic targetBody = ToolHelpers.GetTargetBody(workPart, bodyName, out bodyError);
                 if (targetBody == null)
-                    return ToolHelpers.Fail(string.Format("Body '{0}' not found.", bodyName));
+                    return ToolHelpers.Fail(bodyError ?? string.Format("Body '{0}' not found.", bodyName));
+
+                // Resolve trimming tool BEFORE creating the builder: face tag, face name or datum plane name.
+                dynamic trimmingPlaneOrFace = null;
+                int toolTag;
+                if (int.TryParse(toolName.Trim(), out toolTag) && toolTag > 0)
+                    trimmingPlaneOrFace = ToolHelpers.FindFaceByTag(workPart, toolTag);
+                if (trimmingPlaneOrFace == null)
+                    trimmingPlaneOrFace = ModelingHelpers.FindFaceByName(workPart, toolName);
+                if (trimmingPlaneOrFace == null)
+                {
+                    foreach (dynamic datum in workPart.Datums)
+                    {
+                        if (datum.Name == toolName) { trimmingPlaneOrFace = datum; break; }
+                    }
+                }
+                // Previously a missing tool was silently ignored and the builder committed without one.
+                if (trimmingPlaneOrFace == null)
+                    return ToolHelpers.Fail(string.Format(
+                        "Cutting tool '{0}' not found. Use a planar face tag (see nx_inspect_topology), " +
+                        "a face name, or a datum plane name.", toolName));
+                if (!(trimmingPlaneOrFace is NXOpen.DatumPlane) && !(trimmingPlaneOrFace is NXOpen.Face))
+                    return ToolHelpers.Fail(string.Format(
+                        "Cutting tool '{0}' must be a datum plane or a planar face.", toolName));
 
                 using (var mark = new UndoMarkScope(session, "TrimBody"))
                 {
@@ -2907,16 +2931,6 @@ namespace NxMcpPlugin.Tools.Modeling
                     {
                         builder.AddTarget(targetBody);
 
-                        // Resolve trimming tool (face or datum plane)
-                        dynamic trimmingPlaneOrFace = ModelingHelpers.FindFaceByName(workPart, toolName);
-                        if (trimmingPlaneOrFace == null)
-                        {
-                            foreach (dynamic datum in workPart.Datums)
-                            {
-                                if (datum.Name == toolName) { trimmingPlaneOrFace = datum; break; }
-                            }
-                        }
-                        if (trimmingPlaneOrFace != null)
                         {
                             // NX2412 (journal 直通 2026-08-17): TrimBodyBuilder.Tool 必须接收
                             // NXOpen.Plane 对象 — face/datum plane/Feature 全部报 "工具由无效的实体组成"。
@@ -3181,9 +3195,9 @@ namespace NxMcpPlugin.Tools.Modeling
                         }
 
                         // Set diameters
-                        builder.OuterDiameter.RightHandSide = outerDiameter.ToString();
+                        builder.OuterDiameter.RightHandSide = ToolHelpers.Expr(outerDiameter);
                         if (innerDiameter > 0)
-                            builder.InnerDiameter.RightHandSide = innerDiameter.ToString();
+                            builder.InnerDiameter.RightHandSide = ToolHelpers.Expr(innerDiameter);
 
                         // W5 (2026-09-03, A5 修复): 原代码对只读 BooleanOption 赋 true 必炸
                         // ("无法为属性或索引器 BooleanOption 赋值 - 它是只读的") — 该赋值已删除。
@@ -3371,7 +3385,7 @@ namespace NxMcpPlugin.Tools.Modeling
                     dynamic builder = workPart.Features.CreateOffsetSurfaceBuilder(null);
                     try
                     {
-                        builder.Radius.RightHandSide = distance.ToString(); /* NX2412: Distance renamed to Radius */
+                        builder.Radius.RightHandSide = ToolHelpers.Expr(distance); /* NX2412: Distance renamed to Radius */
 
                         // NX2412: use FaceCollector via SCCollector instead of AddFace()
                         var faceCollector = workPart.ScCollectors.CreateCollector();
@@ -3553,7 +3567,7 @@ namespace NxMcpPlugin.Tools.Modeling
                     {
                         // NX2412 (probe 2026-08-17): ThickenBuilder has FirstOffset/SecondOffset
                         // (Expression) + FaceCollector (read-only ScCollector) — no Thickness/FacesToThicken.
-                        builder.FirstOffset.RightHandSide = thickness.ToString();
+                        builder.FirstOffset.RightHandSide = ToolHelpers.Expr(thickness);
                         // NX2412: ThickenBuilder has no Direction property; direction parameter is ignored.
                         dynamic facesOnBody = targetBody.GetFaces();
                         var faceList = new System.Collections.Generic.List<NXOpen.Face>();

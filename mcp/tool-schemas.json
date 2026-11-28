@@ -306,11 +306,11 @@
       },
       "reference": {
         "type": "string",
-        "description": "Reference entity (face, plane, or point) depending on type"
+        "description": "For offset/through_face: XY, XZ or YZ (absolute principal plane), a planar face tag (see nx_inspect_topology), a face name, or a datum plane name."
       },
       "offset_distance": {
         "type": "number",
-        "description": "Offset distance for offset method."
+        "description": "Offset distance for offset method. With XY/XZ/YZ the plane is shifted along the positive principal axis (+Z/+Y/+X); with a face or datum it follows that reference's normal."
       },
       "plane_name": {
         "type": "string",
@@ -1335,19 +1335,19 @@
     "properties": {
       "body": {
         "type": "string",
-        "description": "Name of body to trim"
+        "description": "Body to trim: body tag, body name, or feature journal_id (e.g. EXTRUDE(2)). Empty = the only body of the part."
       },
       "cutting_tool": {
         "type": "string",
-        "description": "Face, plane, or body used as cutting tool"
+        "description": "Datum plane name or planar face (tag or name) used as cutting tool. Required."
       },
       "side_to_keep": {
         "type": "string",
-        "description": "positive or negative (default positive)"
+        "description": "positive or negative (default positive): side of the tool normal that is kept"
       }
     },
     "required": [
-      "body"
+      "cutting_tool"
     ],
     "description": "Trim a solid body using a plane or face as the cutting tool."
   },
