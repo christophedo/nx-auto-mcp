@@ -177,7 +177,7 @@ namespace NxMcpPlugin.Tools.Correct
                 foreach (var prop in newParameters.Properties())
                 {
                     string paramName = prop.Name;
-                    string newValue = prop.Value.ToString();
+                    string newValue = ToolHelpers.ExprFromToken(prop.Value);
 
                     try
                     {

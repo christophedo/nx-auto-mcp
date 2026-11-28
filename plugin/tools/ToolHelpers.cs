@@ -50,6 +50,21 @@ namespace NxMcpPlugin.Tools
             return value.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Turn a JSON token into the text of an NX expression or formula.
+        /// A JSON number goes through Expr() (invariant '.'); JToken.ToString() would
+        /// format it with the NX process culture ("150,5" on fr-FR), which NX rejects.
+        /// A string is passed through unchanged: it may be a formula such as "p1*2".
+        /// </summary>
+        public static string ExprFromToken(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null) return null;
+            if (token.Type == JTokenType.Float || token.Type == JTokenType.Integer)
+                return Expr(token.Value<double>());
+            if (token.Type == JTokenType.String) return token.Value<string>();
+            return token.ToString();
+        }
+
         /// <summary>从 JObject 获取 int 参数</summary>
         public static int GetInt(JObject p, string key, int defaultValue = 0)
         {
