@@ -1553,29 +1553,58 @@ namespace NxMcpPlugin.Tools.Modeling
                 string holeType = ToolHelpers.GetString(parameters, "hole_type", "simple");
                 string faceReference = ToolHelpers.GetString(parameters, "face_reference", "");
                 string direction = ToolHelpers.GetString(parameters, "direction", "-Z");
-
-                // NX2412 (probe 2026-08-18): 孔位必须是点特征 → FeaturePointsRule (AddSmartPoint 报"缺少目标体")
-                NXOpen.Features.Feature pointFeature = null;
-                try
-                {
-                    NXOpen.Point rawPt = workPart.Points.CreatePoint(new NXOpen.Point3d(x, y, z));
-                    NXOpen.Features.PointFeatureBuilder pfb = workPart.BaseFeatures.CreatePointFeatureBuilder(null);
-                    pfb.Point = rawPt;
-                    pointFeature = (NXOpen.Features.Feature)pfb.Commit();
-                    pfb.Destroy();
-                }
-                catch (Exception ex)
-                {
-                    return ToolHelpers.Fail(string.Format("Failed to create hole position point: {0}", ex.Message));
-                }
-
-                // 目标体 (点必须在目标体表面)
-                NXOpen.Body targetBody = ResolveTargetBody(workPart, x, y, z, faceReference);
-                if (targetBody == null)
-                    return ToolHelpers.Fail("No target body found. The hole point (x,y,z) must lie on a solid body surface.");
+                // "sketch" (default): associative sketch point with driving dimensions to the
+                // placement face edges. "point": legacy fixed point feature (absolute coordinates).
+                string positioning = ToolHelpers.GetString(parameters, "positioning", "sketch").Trim().ToLowerInvariant();
+                if (positioning != "sketch" && positioning != "point")
+                    return ToolHelpers.Fail("Invalid positioning '" + positioning + "'. Use 'sketch' or 'point'.");
 
                 using (var mark = new UndoMarkScope(session, "Hole"))
                 {
+                    NXOpen.Part part = (NXOpen.Part)workPart;
+                    NXOpen.Point3d holePt = new NXOpen.Point3d(x, y, z);
+
+                    // ---- Hole position: associative sketch, or fixed point feature ----
+                    NXOpen.Features.Feature pointFeature = null;
+                    NXOpen.Body placementBody = null;
+                    JObject positionInfo = new JObject();
+                    string positionWarning = null;
+                    if (positioning == "sketch")
+                    {
+                        string sketchError;
+                        HolePositionSketch hps = HolePositionSketch.Create(part, holePt, GetDrillVector(direction), faceReference, out sketchError);
+                        if (hps != null)
+                        {
+                            pointFeature = hps.SketchFeature;
+                            placementBody = hps.Body;
+                            positionInfo["mode"] = "sketch";
+                            positionInfo["sketch"] = hps.SketchFeature.JournalIdentifier;
+                            positionInfo["placement_face"] = hps.FaceTag;
+                            positionInfo["dimensions"] = hps.Dimensions;
+                        }
+                        else
+                        {
+                            positionWarning = "Associative positioning not possible (" + sketchError + "); fell back to a fixed point.";
+                        }
+                    }
+                    if (pointFeature == null)
+                    {
+                        // NX2412 (probe 2026-08-18): 孔位必须是点特征 → FeaturePointsRule (AddSmartPoint 报"缺少目标体")
+                        NXOpen.Point rawPt = part.Points.CreatePoint(holePt);
+                        NXOpen.Features.PointFeatureBuilder pfb = part.BaseFeatures.CreatePointFeatureBuilder(null);
+                        pfb.Point = rawPt;
+                        pointFeature = (NXOpen.Features.Feature)pfb.Commit();
+                        pfb.Destroy();
+                        positionInfo["mode"] = "point";
+                        positionInfo["feature"] = pointFeature.JournalIdentifier;
+                        if (positionWarning != null) positionInfo["warning"] = positionWarning;
+                    }
+
+                    // 目标体 (点必须在目标体表面)
+                    NXOpen.Body targetBody = placementBody ?? ResolveTargetBody(workPart, x, y, z, faceReference);
+                    if (targetBody == null)
+                        return ToolHelpers.Fail("No target body found. The hole point (x,y,z) must lie on a solid body surface.");
+
                     NXOpen.Features.HolePackageBuilder holeBuilder = workPart.Features.CreateHolePackageBuilder(null);
                     try
                     {
@@ -1667,6 +1696,7 @@ namespace NxMcpPlugin.Tools.Modeling
                         result["location"] = new JArray(x, y, z);
                         result["hole_type"] = holeType;
                         result["face_reference"] = faceReference;
+                        result["position"] = positionInfo;
                         return ToolHelpers.Ok(
                             string.Format("Created hole '{0}' (dia={1}, depth={2}, type={3}) at ({4}, {5}, {6}).",
                                 featureName, diameter, depth, holeType, x, y, z),
@@ -1683,6 +1713,171 @@ namespace NxMcpPlugin.Tools.Modeling
             {
                 return ToolHelpers.Fail(string.Format("nx_hole failed: {0}", ex.Message));
             }
+        }
+    }
+
+    /// <summary>
+    /// Associative hole position: a sketch on the placement face holding one point, constrained
+    /// by two driving dimensions to the two nearest non-parallel straight edges of that face.
+    /// Editing a dimension expression moves the hole; resizing the face moves it with its edges.
+    ///
+    /// NX2412 recipe (journal probe 2026-11-28):
+    ///   - Sketch plane: Plane with MethodType.Coincident on the face, SketchInPlaceBuilder2 with
+    ///     PlaneOption.ExistingPlane, AxisReference along the first reference edge.
+    ///   - Dimension point -> model edge: ConstraintType.PerpendicularDim, point FIRST with
+    ///     AssocType.StartPoint, edge with AssocType.None ("None" on the point -> "second object
+    ///     associativity type is invalid"; CurvePoint on the edge -> "invalid object type").
+    ///   - Hole: FeaturePointsRule on the sketch feature.
+    /// </summary>
+    internal class HolePositionSketch
+    {
+        public NXOpen.Features.Feature SketchFeature;
+        public NXOpen.Body Body;
+        public long FaceTag;
+        public JArray Dimensions = new JArray();
+
+        public static HolePositionSketch Create(NXOpen.Part part, NXOpen.Point3d pt, NXOpen.Vector3d drill,
+            string faceReference, out string error)
+        {
+            error = null;
+            NXOpen.Face face = FindPlacementFace(part, pt, drill, faceReference);
+            if (face == null) { error = "no planar face perpendicular to the drill direction contains the point"; return null; }
+
+            // Straight edges of the face, sorted by distance to the point
+            var edges = new System.Collections.Generic.List<NXOpen.Edge>();
+            var dists = new System.Collections.Generic.List<double>();
+            foreach (NXOpen.Edge e in face.GetEdges())
+            {
+                if (e.SolidEdgeType != NXOpen.Edge.EdgeType.Linear) continue;
+                NXOpen.Point3d a, c; e.GetVertices(out a, out c);
+                edges.Add(e);
+                dists.Add(DistancePointLine(pt, a, c));
+            }
+            NXOpen.Edge first = null, second = null;
+            var order = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < edges.Count; i++) order.Add(i);
+            order.Sort((i, j) => dists[i].CompareTo(dists[j]));
+            foreach (int i in order)
+            {
+                if (first == null) { first = edges[i]; continue; }
+                if (!Parallel(first, edges[i])) { second = edges[i]; break; }
+            }
+            if (first == null || second == null) { error = "the placement face has fewer than two non-parallel straight edges"; return null; }
+
+            // Sketch on the face (plane coincident with the face -> associative)
+            NXOpen.Plane plane = part.Planes.CreatePlane(pt, drill, NXOpen.SmartObject.UpdateOption.WithinModeling);
+            plane.SetMethod(NXOpen.PlaneTypes.MethodType.Coincident);
+            plane.SetGeometry(new NXOpen.NXObject[] { face });
+            plane.Evaluate();
+
+            NXOpen.SketchInPlaceBuilder sib = part.Sketches.CreateSketchInPlaceBuilder2(null);
+            NXOpen.Sketch sk;
+            try
+            {
+                sib.PlaneOption = NXOpen.Sketch.PlaneOption.ExistingPlane;
+                sib.PlaneReference = plane;
+                sib.AxisReference = part.Directions.CreateDirection(first, NXOpen.Sense.Forward,
+                    NXOpen.SmartObject.UpdateOption.WithinModeling);
+                sib.SketchOrigin = part.Points.CreatePoint(pt);
+                sk = (NXOpen.Sketch)sib.Commit();
+            }
+            finally
+            {
+                sib.Destroy();
+            }
+
+            JArray dims = new JArray();
+            sk.Activate(NXOpen.Sketch.ViewReorient.False);
+            try
+            {
+                NXOpen.Point p = part.Points.CreatePoint(pt);
+                sk.AddGeometry(p, NXOpen.Sketch.InferConstraintsOption.InferNoConstraints);
+                foreach (NXOpen.Edge e in new NXOpen.Edge[] { first, second })
+                {
+                    NXOpen.Point3d a, c; e.GetVertices(out a, out c);
+                    NXOpen.Sketch.DimensionGeometry gp = new NXOpen.Sketch.DimensionGeometry();
+                    gp.Geometry = p; gp.AssocType = NXOpen.Sketch.AssocType.StartPoint; gp.AssocValue = 0;
+                    gp.HelpPoint = pt; gp.View = null;
+                    NXOpen.Sketch.DimensionGeometry ge = new NXOpen.Sketch.DimensionGeometry();
+                    ge.Geometry = e; ge.AssocType = NXOpen.Sketch.AssocType.None; ge.AssocValue = 0;
+                    ge.HelpPoint = new NXOpen.Point3d((a.X + c.X) / 2, (a.Y + c.Y) / 2, (a.Z + c.Z) / 2); ge.View = null;
+                    NXOpen.SketchDimensionalConstraint dc = sk.CreateDimension(
+                        NXOpen.Sketch.ConstraintType.PerpendicularDim, gp, ge, pt, null,
+                        NXOpen.Sketch.DimensionOption.CreateAsDriving);
+                    NXOpen.Expression ex = dc.AssociatedExpression;
+                    var d = new JObject();
+                    d["expression"] = ex.Name;
+                    d["value"] = ex.Value;
+                    d["edge"] = (long)e.Tag;
+                    d["edge_from"] = new JArray(a.X, a.Y, a.Z);
+                    d["edge_to"] = new JArray(c.X, c.Y, c.Z);
+                    dims.Add(d);
+                }
+                sk.Update();
+            }
+            finally
+            {
+                sk.Deactivate(NXOpen.Sketch.ViewReorient.False, NXOpen.Sketch.UpdateLevel.Model);
+            }
+
+            var hps = new HolePositionSketch();
+            hps.SketchFeature = sk.Feature;
+            hps.Body = face.GetBody();
+            hps.FaceTag = (long)face.Tag;
+            hps.Dimensions = dims;
+            return hps;
+        }
+
+        private static NXOpen.Face FindPlacementFace(NXOpen.Part part, NXOpen.Point3d pt, NXOpen.Vector3d drill, string faceReference)
+        {
+            if (!string.IsNullOrEmpty(faceReference))
+            {
+                int tag;
+                object f = null;
+                if (int.TryParse(faceReference.Trim(), out tag) && tag > 0) f = ToolHelpers.FindFaceByTag(part, tag);
+                if (f == null) f = ModelingHelpers.FindFaceByName(part, faceReference);
+                NXOpen.Face rf = f as NXOpen.Face;
+                if (rf != null && rf.SolidFaceType == NXOpen.Face.FaceType.Planar) return rf;
+            }
+            NXOpen.UF.UFSession uf = NXOpen.UF.UFSession.GetUFSession();
+            foreach (NXOpen.Body b in part.Bodies)
+            {
+                if (!b.IsSolidBody) continue;
+                foreach (NXOpen.Face f in b.GetFaces())
+                {
+                    if (f.SolidFaceType != NXOpen.Face.FaceType.Planar) continue;
+                    int status;
+                    uf.Modl.AskPointContainment(new double[] { pt.X, pt.Y, pt.Z }, f.Tag, out status);
+                    if (status != 1 && status != 3) continue;   // 1 = inside, 3 = on boundary
+                    int ftype, ndir; double r1, r2;
+                    double[] fp = new double[3], fd = new double[3], box = new double[6];
+                    uf.Modl.AskFaceData(f.Tag, out ftype, fp, fd, box, out r1, out r2, out ndir);
+                    double dot = Math.Abs(fd[0] * drill.X + fd[1] * drill.Y + fd[2] * drill.Z);
+                    if (dot > 0.999) return f;
+                }
+            }
+            return null;
+        }
+
+        private static double DistancePointLine(NXOpen.Point3d p, NXOpen.Point3d a, NXOpen.Point3d b)
+        {
+            double dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z;
+            double px = p.X - a.X, py = p.Y - a.Y, pz = p.Z - a.Z;
+            double cx = py * dz - pz * dy, cy = pz * dx - px * dz, cz = px * dy - py * dx;
+            double len = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            return len < 1e-12 ? double.MaxValue : Math.Sqrt(cx * cx + cy * cy + cz * cz) / len;
+        }
+
+        private static bool Parallel(NXOpen.Edge e1, NXOpen.Edge e2)
+        {
+            NXOpen.Point3d a1, b1, a2, b2;
+            e1.GetVertices(out a1, out b1); e2.GetVertices(out a2, out b2);
+            double ux = b1.X - a1.X, uy = b1.Y - a1.Y, uz = b1.Z - a1.Z;
+            double vx = b2.X - a2.X, vy = b2.Y - a2.Y, vz = b2.Z - a2.Z;
+            double cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+            double nu = Math.Sqrt(ux * ux + uy * uy + uz * uz), nv = Math.Sqrt(vx * vx + vy * vy + vz * vz);
+            if (nu < 1e-12 || nv < 1e-12) return true;
+            return Math.Sqrt(cx * cx + cy * cy + cz * cz) / (nu * nv) < 1e-3;
         }
     }
 

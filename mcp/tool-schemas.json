@@ -1015,11 +1015,11 @@
       },
       "depth": {
         "type": "number",
-        "description": "Hole depth"
+        "description": "Hole depth (0 = through body)"
       },
       "x": {
         "type": "number",
-        "description": "X coordinate of hole center (must be ON target body surface)"
+        "description": "X coordinate of hole center (must be ON the placement face)"
       },
       "y": {
         "type": "number",
@@ -1035,11 +1035,15 @@
       },
       "face_reference": {
         "type": "string",
-        "description": "Face name for target body resolution"
+        "description": "Placement face (tag or name). Default: the planar face containing the point and perpendicular to the drilling direction."
       },
       "direction": {
         "type": "string",
         "description": "Drilling direction: X, Y, Z, -X, -Y, -Z (default -Z)"
+      },
+      "positioning": {
+        "type": "string",
+        "description": "sketch (default): associative sketch point on the placement face with two driving dimensions to its two nearest non-parallel straight edges (edit the returned expressions to move the hole). point: legacy fixed point in absolute coordinates. Falls back to point (with a warning) if the face has no usable straight edges."
       }
     },
     "required": [
@@ -1049,7 +1053,7 @@
       "y",
       "z"
     ],
-    "description": "Create a hole feature at the specified location. NX2412 uses HolePackageBuilder (verified). Supports simple hole, countersink, counterbore; depth, diameter, tip angle all configurable."
+    "description": "Create a hole feature at the specified location, positioned by default with driving dimensions to the placement face edges. NX2412 uses HolePackageBuilder (verified). Supports simple hole, countersink, counterbore; depth, diameter, tip angle all configurable."
   },
   "nx_pattern": {
     "properties": {
