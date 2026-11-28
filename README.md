@@ -1,5 +1,15 @@
 # nx-auto-mcp — MCP Server for Siemens NX
 
+> [!WARNING]
+> **Archived fork, demo stage only.** This fork was used to evaluate nx-auto-mcp on NX2412
+> with a French (fr-FR) Windows locale. It fixes decimal-separator bugs and several NXOpen
+> calls that do not exist in NX2412 (see PRs #1 and #2), compiled but only partly tested on
+> live NX. It is no longer maintained: no further fixes or support.
+>
+> Security: the NX plugin listens on `127.0.0.1:1977` without authentication, and
+> `nx_run_journal` runs arbitrary C# inside NX. Use it only on a single-user test machine.
+> For the maintained upstream project, see https://github.com/cyw2527/nx-auto-mcp.
+
 [中文](README.zh.md) | **English**
 
 > **nx-auto-mcp** is a Siemens NX MCP Server that lets AI assistants drive Siemens NX directly via the [Model Context Protocol](https://modelcontextprotocol.io). It exposes 130+ CAD tools (modeling, sketching, assembly, measurement, inspection, sheet metal, and more) as MCP tools, callable from Claude Code, Cursor, or any MCP client.
