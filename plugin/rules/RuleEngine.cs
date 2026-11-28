@@ -1413,8 +1413,8 @@ namespace NxMcpPlugin.Rules
                     case JTokenType.String:
                         string s = token.Value<string>();
                         double parsed;
-                        if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed)
-                            || double.TryParse(s, out parsed))
+                        // Invariant only: a current-culture fallback turns "1.234" into 1234 on fr-FR.
+                        if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
                         {
                             value = parsed;
                             return true;

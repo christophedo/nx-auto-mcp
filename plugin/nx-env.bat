@@ -14,6 +14,10 @@ REM NOTE: keep every line in this file pure ASCII and CRLF-terminated.
 REM        See the note in build.bat for why.
 REM ================================================================
 
+REM Optional per-machine override, not versioned (see .gitignore):
+REM   plugin\nx-env.local.bat containing e.g.  set "NX_ROOT=D:\Program Files\Siemens\NX2412"
+if exist "%~dp0nx-env.local.bat" call "%~dp0nx-env.local.bat"
+
 if not "%NX_ROOT%"=="" goto :derive
 
 REM dir returns entries in alphabetical order, so the last one is the

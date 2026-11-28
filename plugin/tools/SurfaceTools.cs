@@ -162,6 +162,8 @@ namespace NxMcpPlugin.Tools.Surface
                 if (sketches == null || sketches.Count < 2)
                     return ToolResult.Fail("sketch_names array with >=2 sketches required.").ToJson();
                 string bodyPref = (p.Value<string>("body_preference") ?? "solid").Trim().ToLowerInvariant();
+                if (bodyPref != "solid" && bodyPref != "sheet")
+                    return ToolResult.Fail("body_preference must be 'solid' or 'sheet'.").ToJson();
                 bool closed = p.Value<bool?>("closed") ?? false;
 
                 // Source: runtime probe → SectionsList (SectionList), add via CreateSection
@@ -190,9 +192,15 @@ namespace NxMcpPlugin.Tools.Surface
                 SectionHelper.Log("THRU added=" + added + " of " + sketches.Count);
                 if (added < 2) return ToolResult.Fail("Need >=2 valid sketches. Found " + added + ".").ToJson();
 
-                try { builder.SetBodyPreference(bodyPref == "sheet" ? 0 : 1); } catch { }
-                try { builder.SetClosedInV(closed); } catch { }
-                try { builder.SetPositionTolerance(0.001); } catch { }
+                // NX2412 (NXOpen.dll metadata 2026-11-28): SetBodyPreference/SetClosedInV/SetPositionTolerance
+                // do not exist -- they are properties. The old swallowed calls never applied anything (and the
+                // 0/1 mapping was inverted: BodyPreferenceTypes.Solid = 0, Sheet = 1).
+                NXOpen.Features.ThroughCurvesBuilder tcb = (NXOpen.Features.ThroughCurvesBuilder)builder;
+                tcb.BodyPreference = bodyPref == "sheet"
+                    ? NXOpen.Features.ThroughCurvesBuilder.BodyPreferenceTypes.Sheet
+                    : NXOpen.Features.ThroughCurvesBuilder.BodyPreferenceTypes.Solid;
+                tcb.ClosedInV = closed;
+                tcb.PositionTolerance = 0.001;
 
                 builder.Commit(); builder.Destroy();
                 var data = new JObject();
@@ -223,6 +231,8 @@ namespace NxMcpPlugin.Tools.Surface
                 if (string.IsNullOrEmpty(s1) || string.IsNullOrEmpty(s2))
                     return ToolResult.Fail("sketch1 and sketch2 required.").ToJson();
                 string bodyPref = (p.Value<string>("body_preference") ?? "solid").Trim().ToLowerInvariant();
+                if (bodyPref != "solid" && bodyPref != "sheet")
+                    return ToolResult.Fail("body_preference must be 'solid' or 'sheet'.").ToJson();
 
                 // Source: runtime probe → FirstSection/SecondSection (Section, writable)
                 // 2026-08-04 verification chain:
@@ -237,7 +247,11 @@ namespace NxMcpPlugin.Tools.Surface
                 if (!ok2) return ToolResult.Fail("Fill section failed: " + s2).ToJson();
                 // "指定的公差需要三个数" — Ruled needs the PositionTolerance set explicitly (both RuledBuilder variants)
                 builder.PositionTolerance = 0.001;
-                try { builder.SetBodyPreference(bodyPref == "sheet" ? 0 : 1); } catch { }
+                // NX2412: RuledBuilder1.BodyPreference is a FeatureOptions (BodyType property); there is no
+                // SetBodyPreference() -- the old swallowed call never applied the preference.
+                ((NXOpen.Features.RuledBuilder1)builder).BodyPreference.BodyType = bodyPref == "sheet"
+                    ? NXOpen.GeometricUtilities.FeatureOptions.BodyStyle.Sheet
+                    : NXOpen.GeometricUtilities.FeatureOptions.BodyStyle.Solid;
 
                 builder.Commit(); builder.Destroy();
                 var data = new JObject();

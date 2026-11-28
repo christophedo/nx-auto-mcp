@@ -1533,43 +1533,63 @@
     "properties": {
       "sketch_name": {
         "type": "string",
-        "description": "Sketch containing the flange profile"
+        "description": "Sketch containing the open flange profile (required)"
       },
       "thickness": {
         "type": "number",
-        "description": "Sheet thickness (mm)"
+        "description": "Sheet thickness in mm (default 1)"
       },
       "bend_radius": {
         "type": "number",
-        "description": "Bend radius (mm)"
+        "description": "Bend radius in mm (default = thickness)"
+      },
+      "width": {
+        "type": "number",
+        "description": "Flange width / sweep distance in mm (default 50)"
       }
     },
-    "required": [],
-    "description": "nx_sheet_metal_flange"
+    "required": [
+      "sketch_name"
+    ],
+    "description": "Create a sheet metal contour flange (base feature) from an open sketch profile."
   },
   "nx_sheet_metal_flat": {
     "properties": {
       "action": {
         "type": "string",
-        "description": "\"create\"|\"delete\" the flat pattern"
+        "description": "\"create\" (only supported action: NXOpen has no show/hide flat pattern call)"
+      },
+      "face_tag": {
+        "type": "integer",
+        "description": "Upward face tag (default: largest planar face of the first sheet metal body)"
       }
     },
     "required": [],
-    "description": "nx_sheet_metal_flat"
+    "description": "Create a flat pattern feature of the sheet metal body."
   },
   "nx_sheet_metal_bend": {
     "properties": {
+      "sketch_name": {
+        "type": "string",
+        "description": "Sketch containing the bend line, drawn on a planar face of the sheet metal body (required)"
+      },
       "bend_radius": {
         "type": "number",
-        "description": "Bend radius (mm)"
+        "description": "Bend radius in mm (default: global sheet metal radius)"
       },
       "angle": {
         "type": "number",
-        "description": "Bend angle (degrees)"
+        "description": "Bend angle in degrees (default 90)"
+      },
+      "face_tag": {
+        "type": "integer",
+        "description": "Target face tag (default: the planar face under the bend line)"
       }
     },
-    "required": [],
-    "description": "nx_sheet_metal_bend"
+    "required": [
+      "sketch_name"
+    ],
+    "description": "Bend a sheet metal body along a bend-line sketch."
   },
   "nx_sketch_status": {
     "properties": {},

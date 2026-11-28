@@ -861,10 +861,7 @@ namespace NxMcpPlugin
                         expressionName = jObj["expression_name"].Value<string>();
                     if (jObj["new_value"] != null)
                     {
-                        var valToken = jObj["new_value"];
-                        newValue = valToken.Type == JTokenType.String
-                            ? valToken.Value<string>()
-                            : valToken.ToString();
+                        newValue = ToolHelpers.ExprFromToken(jObj["new_value"]);
                     }
                 }
 

@@ -38,3 +38,9 @@ CLAUDE.md
 .env
 .env.*
 *.log
+
+# ── Local machine / test files ──
+plugin/nx-env.local.bat
+plugin/*.prt
+._*
+.claude/settings.local.json
